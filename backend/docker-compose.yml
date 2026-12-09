@@ -1,0 +1,41 @@
+# Mobile companion API. Its own compose project, database and volume, so starting,
+# stopping or rebuilding it never touches the live `newsportal_backend` / frontend stacks.
+name: newsportal_mobile_api
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mobile_api}
+      POSTGRES_USER: ${POSTGRES_USER:-mobile_api}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - mobile_api_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-mobile_api} -d ${POSTGRES_DB:-mobile_api}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    image: newsportal-mobile-api
+    restart: unless-stopped
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+      DEBUG: ${DEBUG:-False}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
+      CORE_API_BASE_URL: ${CORE_API_BASE_URL:?set CORE_API_BASE_URL in .env}
+      DATABASE_URL: postgres://${POSTGRES_USER:-mobile_api}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-mobile_api}
+    ports:
+      # Bound to localhost only: the host's nginx (or Cloudflare tunnel) terminates TLS and
+      # proxies to it. 8100 so it never collides with the live API on 8000.
+      - '127.0.0.1:${MOBILE_API_PORT:-8100}:8000'
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  mobile_api_postgres:

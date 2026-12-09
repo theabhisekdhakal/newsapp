@@ -1,0 +1,24 @@
+# Example host nginx server block for the mobile companion API. This is a NEW server block
+# for a NEW subdomain — the live site's server block is not edited.
+#
+# 1. DNS: add an A record (or proxied Cloudflare record) for mobile-api.nepaliawaz.com.
+# 2. TLS: `certbot --nginx -d mobile-api.nepaliawaz.com`, or let Cloudflare terminate it.
+# 3. `nginx -t && systemctl reload nginx` — a reload, so live traffic is not dropped.
+
+server {
+    listen 80;
+    server_name mobile-api.nepaliawaz.com;
+
+    client_max_body_size 1M;
+    server_tokens off;
+    gzip on;
+    gzip_types application/json;
+
+    location / {
+        proxy_pass http://127.0.0.1:8100;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+    }
+}
